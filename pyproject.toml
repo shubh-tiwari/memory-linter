@@ -1,0 +1,25 @@
+[project]
+name = "memory-linter"
+version = "0.1.0"
+description = "ESLint for your AI agent's MEMORY.md: deterministic guardrails against memory rot"
+readme = "README.md"
+authors = [
+    { name = "Shubham Tiwari" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "mcp>=2.3",
+    "pyyaml>=6.0.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.14,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[project.scripts]
+memory-linter = "memory_linter.cli:main"

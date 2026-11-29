@@ -1,0 +1,94 @@
+# memory-linter rules: a tiny SHACL-ish shape file for your agent's memory.
+# Extraction and validation are regex + set logic. Zero LLM tokens.
+#
+# Pattern macros:  {NAME}  a Capitalised Proper Name   -> captured as the value
+#                  {THING} free text up to punctuation -> captured as the value
+# Patterns are case-insensitive (the NAME macro itself stays case-sensitive).
+
+# A fact is historical (excluded from checks) if its clause starts with one of these,
+# or the whole line is prefixed "Previously:" / "Formerly:" / "Archived:" or ~~struck~~.
+past_markers: [previously, formerly, used to, no longer, ex-, until]
+
+# Dropped before comparing values ("Severe peanut" == "peanut", "Stripe Inc" == "Stripe").
+stopwords: [a, an, the, severe, mild, minor, serious, very, some, my, his, her, their, user, users,
+            inc, ltd, llc, corp, co, for, of, at, on, in, with, and, lol, today, yesterday, last, week]
+
+predicates:
+  CurrentEmployer:
+    maxCount: 1
+    patterns:
+      - "\\b(?:works|working|employed) (?:at|for|by) {NAME}"
+      - "\\b(?:joined|new job at|started at|hired (?:at|by)) {NAME}"
+    past_patterns:
+      - "\\b(?:worked|was working|used to work) (?:at|for) {NAME}"
+      - "\\bleft {NAME}"
+
+  CurrentCity:
+    maxCount: 1
+    patterns:
+      - "\\b(?:lives|living|based|resides) in {NAME}"
+      - "\\b(?:moved|relocated|relocating|moving) to {NAME}"
+    past_patterns:
+      - "\\b(?:lived|grew up) in {NAME}"
+
+  HomeAddress:
+    maxCount: 1
+    locked: true
+    patterns: ["\\bhome address(?: is|:)\\s*{THING}"]
+
+  MedicalAllergy:
+    locked: true            # removal / contradiction needs human approval
+    patterns:
+      - "\\ballergic to {THING}"
+      - "\\b(?P<v>(?:[\\w-]+ ){0,2}[\\w-]+) allerg(?:y|ies)\\b"
+
+  DietaryRestriction:
+    locked: true
+    patterns: ["\\b(?:is|am|being|strictly) (?P<v>vegetarian|vegan|pescatarian|halal|kosher|jain)\\b"]
+
+  CoreConstraint:
+    locked: true
+    # user-directed only: "Never X", "… — never X", "User must always X" (not prose like "never raises")
+    patterns: ["(?:^|[—–:;]\\s*|\\b(?:user|they|i|you|he|she)\\s+(?:must\\s+|should\\s+)?)(?:never|always) {THING}"]
+
+  Consumed:
+    patterns:
+      - "\\b(?:ate|eats|eating|ordered|cooked|had|snacked on) {THING}"
+      - "\\b(?:loves|likes|enjoys|craving) (?:eating )?{THING}"
+      - "\\bfavou?rite (?:food|snack|dish) is {THING}"
+
+  CloseFamily:
+    patterns:
+      - "\\b(?:mom|mother|dad|father|sister|brother|wife|husband|partner|son|daughter|grandma|grandpa)(?:'s name)? is {NAME}"
+      - "\\b{NAME} is (?:the user's|my|their|his|her) (?:mom|mother|dad|father|sister|brother|wife|husband|partner|son|daughter)\\b"
+
+  BlockedContact:
+    patterns:
+      - "\\bblocked {NAME}"
+      - "\\bnever (?:contact|message|email|call|text) {NAME}"
+      - "\\b{NAME} is blocked\\b"
+
+rules:
+  # Cardinality is declared on the predicate (maxCount). Locked predicates are protected from removal.
+  - type: disjoint
+    predicates: [CloseFamily, BlockedContact]
+
+  - type: protected-conflict
+    protected: MedicalAllergy
+    against: [Consumed]
+    lexicon:                         # allergy class -> foods that trigger it
+      shellfish: [shrimp, prawn, prawns, crab, lobster, scallop]
+      nut: [almond, cashew, walnut, pistachio, hazelnut, pecan]
+      dairy: [milk, cheese, paneer, yogurt, curd, cream, ghee]
+      lactose: [milk, cheese, paneer, yogurt, curd, cream, ghee]
+      gluten: [wheat, bread, pasta, roti, naan, pizza, beer]
+
+  - type: protected-conflict
+    protected: DietaryRestriction
+    against: [Consumed]
+    lexicon:
+      vegetarian: [chicken, mutton, lamb, beef, pork, bacon, ham, fish, prawn, shrimp, salmon, tuna, steak, sausage, pepperoni]
+      vegan: [chicken, mutton, lamb, beef, pork, bacon, ham, fish, prawn, shrimp, salmon, tuna, steak,
+              egg, eggs, milk, cheese, paneer, yogurt, ghee, honey, butter]
+      pescatarian: [chicken, mutton, lamb, beef, pork, bacon, ham, steak, sausage, pepperoni]
+      jain: [chicken, mutton, beef, pork, fish, egg, eggs, onion, garlic, potato]
