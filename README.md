@@ -81,8 +81,11 @@ before applying it. Use `hook --deny` to block it outright instead.
 claude mcp add memory -- uvx memory-linter serve ~/MEMORY.md
 ```
 
-The server's tools are `remember(statement)`, `forget(query)`, `recall(query)`,
-`lint_memory()` and `pending_reviews()`. A conflicting write is **not saved**.
+The server's tools are `remember(statement, predicate?, subject?)`, `forget(query)`,
+`recall(query)`, `lint_memory()` and `pending_reviews()`. If a plain sentence
+looks like a typed fact but doesn't parse, `remember` refuses it and asks the
+agent to resend it with an explicit `predicate` (and `subject`), so ambiguous
+facts never get stored untyped. A conflicting write is **not saved**.
 Instead it's queued, you get a desktop notification, and the agent is told to
 stop and ask you. You resolve it yourself, because the agent can't approve its
 own writes:
@@ -123,6 +126,7 @@ rules:
 | `disjoint` | the same entity can't hold both predicates (owl:disjointWith) |
 | `protected-conflict` | a locked fact contradicted by another fact, by shared tokens or a lexicon |
 | `duplicate` (warning) | the same fact on several lines |
+| `unparsed` (warning) | a line about a person uses a trigger word (`allergic`, `works at`, `lives in`, …) but no fact could be extracted |
 
 A fact is treated as historical, and so isn't validated, if:
 
@@ -131,14 +135,94 @@ A fact is treated as historical, and so isn't validated, if:
 - its line starts with `Previously:`, or
 - it's ~~struck through~~.
 
+## How facts are recognised
+
+**Phrasing patterns.** Each predicate has regex shapes for the usual ways of
+saying it: "Works at X", "Backend engineer at X", "Got an offer from X", "Based
+out of X", "Can't eat X", "Doesn't eat pork", "Is lactose intolerant", and so on.
+
+**Nothing slips through silently.** Each predicate also has trigger words. If a
+line about a person uses one (`allergic`, `works at`, `lives in`, `vegan`, …) but
+no fact can be extracted, the line gets an `unparsed` warning instead of being
+ignored. Passing mentions in technical notes ("eval logic lives in …", "fields:
+allergies, seat_pref") are not flagged.
+
+**Explicit syntax always parses**, whatever the phrasing:
+
+```markdown
+- CurrentEmployer: acme labs
+- MedicalAllergy(Priya): sesame        ← a fact about someone else
+- [CurrentCity:: Pune]                 ← Dataview-style inline field
+```
+
+**Debug any sentence** with `explain`:
+
+```
+$ memory-linter explain "Priya works at Google" "My sister is allergic to sesame" "works at acme labs"
+ 1  Priya        CurrentEmployer      'Google'
+ 2  sister       MedicalAllergy       'sesame'
+    ⚠ [unparsed] Line mentions `CurrentEmployer` but no fact could be extracted
+```
+
+## Facts about other people
+
+Every fact has a subject. It's the user unless the clause names someone else:
+
+- **A name:** "Priya works at Google", "Priya's husband is vegan".
+- **A role:** "My sister is allergic to fish", "User's mom had chicken curry".
+  If the memory also says "Sister is Priya", the role resolves to Priya.
+- **A heading:** lines under `## Rahul (cofounder)` are about Rahul.
+- **Explicit syntax:** `MedicalAllergy(Priya): kiwi`.
+
+Every check runs per subject:
+
+- Priya's employer doesn't collide with yours.
+- Your sister's sesame allergy only conflicts with what *she* ate.
+- Two current employers for Priya are flagged as Priya's conflict.
+
+## Food lexicon
+
+`protected-conflict` rules use `data/lexicons/food.yaml`, which covers:
+
+- **Allergens:** the EU-14 and US-9 major allergens (peanut, tree nut, crustacean,
+  mollusc, fish, egg, dairy/lactose, gluten/celiac, soy, sesame, mustard, celery,
+  lupin, sulphites), plus alcohol and caffeine.
+- **Diets:** vegetarian, vegan, pescatarian, eggetarian, Jain, halal, kosher,
+  teetotal, keto, gluten-free, dairy-free.
+- **Dishes:** common dishes as well as ingredients, including Indian ones
+  (paneer tikka, rogan josh, kaju katli, …).
+
+Matching is smarter than shared words:
+
+| Memory | Result |
+|---|---|
+| Vegan + "peanut butter toast" | ✔ (peanut butter isn't dairy) |
+| Vegan + "oat milk latte" / "latte" | ✔ / ✖ dairy |
+| Celiac + "gluten-free bread" / "garlic naan" | ✔ / ✖ gluten |
+| Tree-nut allergy + "coconut curry" / "pesto pasta" | ✔ / ✖ tree nut |
+| Nut allergy + "pad thai" | ✖ peanut |
+| Doesn't drink + "ginger beer" / "a beer" | ✔ / ✖ alcohol |
+| Kiwi allergy (not in lexicon) + "kiwi smoothie" | ✖ (the allergy's own words always count) |
+
+The lexicon is extendable from your `memory-linter.yaml`:
+
+```yaml
+lexicons: [food, ./my-foods.yaml]
+lexicon:
+  categories: {red_meat: [nalli nihari]}
+  allergies: {kiwi: [kiwi, "kiwi fruit", "pavlova"]}
+  exceptions: {dairy: ["coconut yogurt"]}
+```
+
 ## Limitations
 
-- Extraction uses regex shapes, so it has high precision and modest recall.
-  A phrasing that no pattern matches is ignored, never flagged. Add patterns
-  for your own style.
-- The subject is always "the user". Facts about other people are only modelled
-  through the relationship predicates.
-- The lexicons are small starter lists.
+- Extraction is rule-based, not semantic. A phrasing that no pattern covers is
+  flagged only if it uses a trigger word. Otherwise it's an untyped note. Use the
+  explicit syntax or add a pattern.
+- Pronouns (he/she) aren't resolved across sentences. They fall back to the
+  heading subject or the user.
+- Speed is roughly 0.5 s for a 3,000-line memory folder, and sub-millisecond for a
+  typical MEMORY.md.
 
 ## Dev
 

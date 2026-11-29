@@ -42,19 +42,41 @@ def build_server(memory_file: Path, rules: Rules, notify_on_reject: bool = True)
         )
 
     @mcp.tool()
-    def remember(statement: str) -> str:
-        """Propose ONE durable fact about the user to store in long-term memory."""
-        statement = " ".join(statement.split())
+    def remember(statement: str, predicate: str = "", subject: str = "") -> str:
+        """Propose ONE durable fact to store in long-term memory.
+
+        statement: a plain sentence ("Works at Acme", "Priya is allergic to sesame"), or just the
+                   value when `predicate` is given.
+        predicate: optional explicit type, one of the configured predicates (e.g. CurrentEmployer,
+                   MedicalAllergy). Use it when a plain sentence is rejected as ambiguous.
+        subject:   optional person the fact is about, when it isn't the user.
+        """
+        statement = " ".join(statement.split()).rstrip(".")
+        if predicate:
+            if predicate not in rules.predicates:
+                return f"Unknown predicate {predicate!r}. Use one of: {', '.join(rules.predicates)}"
+            statement = f"{predicate}{f'({subject})' if subject else ''}: {statement}"
         text = read()
-        candidate = f"- {statement.rstrip('.')} ({date.today().isoformat()})"
         name = memory_file.name
-        result = gate(rules, {name: text}, {name: text.rstrip("\n") + "\n" + candidate + "\n"})
+        candidate = f"- {statement} ({date.today().isoformat()})"
+        new_text = text.rstrip("\n") + "\n" + candidate + "\n"
+        new_line_no = len(new_text.splitlines())
+        after = rules.lint({name: new_text})
+        mine = [f for f in after.facts if f.line == new_line_no]
+        missed = [v.facts[0].predicate for v in after.warnings if v.rule == "unparsed" and v.facts[0].line == new_line_no]
+        if missed and not mine:
+            return (
+                f"⚠ NOT SAVED: this looks like a `{missed[0]}` fact but couldn't be parsed unambiguously.\n"
+                f"Call remember again with predicate=\"{missed[0]}\" and the bare value as `statement` "
+                f"(plus `subject` if it is about someone other than the user)."
+            )
+        result = gate(rules, {name: text}, {name: new_text})
         if result.ok:
             line = append_line(memory_file, statement)
-            facts = rules.extract_line(line)
-            typed = ", ".join(f"{f.predicate}={f.value}" for f in facts) or "untyped note"
+            typed = ", ".join(
+                f"{f.predicate}={f.value}" + ("" if f.subj == "user" else f" [{f.subject}]") for f in mine
+            ) or "untyped note"
             return f"✓ Saved ({typed}): {line}"
-        new_line_no = len(text.rstrip("\n").splitlines()) + 1
         conflicting = sorted({f.text for v in result.introduced for f in v.facts if f.line != new_line_no})
         return reject("remember", statement, result, conflicting)
 

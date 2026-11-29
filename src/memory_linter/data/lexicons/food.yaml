@@ -1,0 +1,118 @@
+# Food lexicon for memory-linter.
+# Covers the EU-14 / US-9 major allergens and common diets. Items are matched as whole
+# token phrases (plurals normalised). "@name" references another category.
+# Extend or override from your own memory-linter.yaml under `lexicon:`.
+
+categories:
+  # ---------------------------------------------------------------- animal
+  poultry: [chicken, turkey, duck, goose, quail, pheasant, "tandoori chicken", "butter chicken", "chicken tikka", nugget, "buffalo wing", "chicken wing"]
+  red_meat: [beef, pork, mutton, lamb, goat, veal, venison, bison, rabbit, bacon, ham, sausage, salami, pepperoni,
+             prosciutto, chorizo, pastrami, "hot dog", steak, brisket, "pulled pork", keema, kebab, kabab, "seekh kebab",
+             rogan josh, nihari, haleem, burger, hamburger, cheeseburger, meatball, "lamb chop", "pork chop", ribs, jerky, lard]
+  pork: [pork, bacon, ham, prosciutto, pancetta, chorizo, salami, pepperoni, lard, "pulled pork", "pork chop", "pork belly", "spare rib"]
+  meat: ["@poultry", "@red_meat", meat, gravy, "bone broth", "chicken stock", "beef stock"]
+  fish: [fish, salmon, tuna, cod, haddock, mackerel, sardine, anchovy, herring, trout, tilapia, pomfret, hilsa, surmai,
+         "fish curry", "fish fry", "fish and chip", sushi, sashimi, "fish sauce", worcestershire, caviar, roe, "fish finger"]
+  crustacean: [shrimp, prawn, crab, lobster, crayfish, crawfish, langoustine, krill, "prawn cracker", "shrimp paste", "jhinga"]
+  mollusc: [clam, mussel, oyster, scallop, squid, calamari, octopus, cuttlefish, snail, escargot, abalone, "oyster sauce"]
+  shellfish: ["@crustacean", "@mollusc", shellfish]
+  seafood: ["@fish", "@shellfish", seafood]
+  gelatin: [gelatin, gelatine, gummy, "gummy bear", marshmallow, "jelly bean", aspic]
+  egg: [egg, omelette, omelet, "scrambled egg", "boiled egg", "egg curry", "egg roll", mayonnaise, mayo, meringue, frittata,
+        quiche, custard, aioli, hollandaise, carbonara, eggnog, "french toast", brioche]
+  dairy: [milk, cheese, butter, cream, yogurt, yoghurt, curd, dahi, paneer, ghee, whey, casein, lassi, kheer, rabri,
+          "ice cream", gelato, milkshake, latte, cappuccino, "flat white", mozzarella, parmesan, cheddar, feta, brie,
+          ricotta, mascarpone, "cream cheese", "sour cream", buttermilk, "chaas", kulfi, "rasmalai", "rasgulla",
+          "malai", "butter chicken", "paneer tikka", "palak paneer", "mac and cheese", pizza, cheesecake, tiramisu, alfredo]
+  peanut: [peanut, groundnut, "peanut butter", "peanut oil", satay, "pad thai", "kung pao", "chikki", "monkey nut", reese]
+  tree_nut: [almond, cashew, walnut, pistachio, hazelnut, pecan, macadamia, "brazil nut", "pine nut", chestnut,
+             praline, marzipan, nutella, pesto, baklava, nougat, "kaju katli", "badam", "almond milk", frangipane]
+  gluten: [wheat, barley, rye, spelt, semolina, suji, maida, atta, bread, toast, pasta, spaghetti, noodle, ramen, udon,
+           roti, chapati, naan, paratha, puri, kulcha, pizza, couscous, bulgur, seitan, beer, cake, cookie, biscuit,
+           croissant, bagel, muffin, pancake, waffle, cracker, pretzel, crouton, dumpling, samosa, "soy sauce", cereal]
+  soy: [soy, soya, tofu, tempeh, edamame, miso, "soy sauce", "soy milk", "soya chunk", natto, tamari]
+  sesame: [sesame, tahini, hummus, halva, "til", gomashio, "sesame oil", "bagel"]
+  mustard: [mustard, "mustard oil", "dijon", "kasundi"]
+  celery: [celery, celeriac]
+  lupin: [lupin, lupine]
+  sulphite: [wine, "dried apricot", "dried fruit", sulphite, sulfite]
+  alcohol: [alcohol, beer, wine, vodka, whisky, whiskey, rum, gin, tequila, sake, cocktail, champagne, brandy, cider, mead,
+            sangria, mimosa, margarita, martini, mojito, "tiramisu"]
+  root_vegetable: [onion, garlic, potato, carrot, beetroot, beet, radish, ginger, turnip, "sweet potato", yam, leek, shallot]
+  honey: [honey]
+  caffeine: [coffee, espresso, latte, cappuccino, "cold brew", "energy drink", "red bull", "green tea", "black tea", chai, cola]
+
+# Phrases that contain a category word but are NOT that category.
+exceptions:
+  dairy: ["peanut butter", "almond butter", "cashew butter", "cocoa butter", "apple butter", "nut butter", "coconut milk",
+          "almond milk", "oat milk", "soy milk", "rice milk", "cashew milk", "coconut cream", "vegan cheese", "vegan butter",
+          "coconut yogurt", "butter bean", "butternut", "cream soda", "buttermilk biscuit"]
+  egg: ["eggplant", "egg-free", "eggless", "vegan mayo", "vegan mayonnaise"]
+  red_meat: ["veggie burger", "beyond burger", "impossible burger", "plant-based burger", "veg burger", "aloo tikki burger",
+             "soya kebab", "veg kebab", "hara bhara kebab", "veg sausage", "vegan sausage", "jackfruit", "veg keema"]
+  meat: ["veggie burger", "beyond burger", "impossible burger", "veg burger", "veg kebab", "mock meat", "veg keema"]
+  poultry: ["vegan chicken", "mock chicken", "soya chicken"]
+  tree_nut: ["coconut", "nutmeg", "water chestnut", "butternut"]
+  peanut: ["peanut-free"]
+  gluten: ["gluten-free", "gluten free", "rice noodle", "rice bread", "buckwheat", "corn tortilla"]
+  fish: ["fish-free", "vegan sushi", "veg sushi", "cucumber roll", "avocado roll", "kappa maki"]
+  alcohol: ["non-alcoholic", "alcohol-free", "virgin", "mocktail", "root beer", "ginger beer"]
+
+# If any of these appear anywhere in the text, that category is not triggered at all.
+exempt_if:
+  dairy: ["oat milk", "almond milk", "soy milk", "rice milk", "cashew milk", "coconut milk", "plant milk", "vegan", "plant based"]
+  egg: [vegan, eggless]
+  meat: [vegan, vegetarian, veggie, "plant based", "mock meat"]
+  red_meat: [vegan, vegetarian, veggie, "plant based", "mock meat"]
+  poultry: [vegan, vegetarian, veggie, "plant based", "mock meat"]
+  gelatin: [vegan, "agar"]
+
+# Allergy / intolerance words -> what they rule out.
+allergies:
+  peanut: ["@peanut"]
+  groundnut: ["@peanut"]
+  nut: ["@tree_nut", "@peanut"]
+  "tree nut": ["@tree_nut"]
+  shellfish: ["@shellfish"]
+  crustacean: ["@crustacean"]
+  mollusc: ["@mollusc"]
+  seafood: ["@seafood"]
+  fish: ["@fish"]
+  egg: ["@egg"]
+  dairy: ["@dairy"]
+  milk: ["@dairy"]
+  lactose: ["@dairy"]
+  casein: ["@dairy"]
+  gluten: ["@gluten"]
+  wheat: ["@gluten"]
+  celiac: ["@gluten"]
+  coeliac: ["@gluten"]
+  soy: ["@soy"]
+  soya: ["@soy"]
+  sesame: ["@sesame"]
+  mustard: ["@mustard"]
+  celery: ["@celery"]
+  lupin: ["@lupin"]
+  sulphite: ["@sulphite"]
+  sulfite: ["@sulphite"]
+  alcohol: ["@alcohol"]
+  caffeine: ["@caffeine"]
+
+# Diets -> what they rule out.
+diets:
+  vegetarian: ["@meat", "@seafood", "@gelatin"]
+  eggetarian: ["@meat", "@seafood", "@gelatin"]
+  vegan: ["@meat", "@seafood", "@gelatin", "@egg", "@dairy", "@honey"]
+  pescatarian: ["@meat"]
+  jain: ["@meat", "@seafood", "@gelatin", "@egg", "@root_vegetable", "@honey", "@alcohol"]
+  halal: ["@pork", "@alcohol", "@gelatin"]
+  kosher: ["@pork", "@shellfish"]
+  teetotal: ["@alcohol"]
+  teetotaler: ["@alcohol"]
+  sober: ["@alcohol"]
+  drink: ["@alcohol"]
+  alcohol: ["@alcohol"]
+  "gluten free": ["@gluten"]
+  "lactose free": ["@dairy"]
+  "dairy free": ["@dairy"]
+  keto: [bread, rice, pasta, sugar, potato, noodle, roti, naan, pizza, cake, cookie, biryani]

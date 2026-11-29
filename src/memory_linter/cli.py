@@ -100,6 +100,21 @@ def cmd_resolve(a) -> int:
     return 0
 
 
+def cmd_explain(a) -> int:
+    """Show how lines are parsed: subject, predicate, value, and anything flagged."""
+    rules = find_rules(a.rules)
+    text = "\n".join(f"- {s}" for s in a.text)
+    report = rules.lint({"input": text})
+    for f in report.facts:
+        state = " (past)" if f.past else ""
+        print(f"{f.line:>2}  {f.subject:<12} {f.predicate:<20} {f.value!r}{state}")
+    for v in report.violations:
+        print(f"    {'✖' if v.severity == 'error' else '⚠'} [{v.rule}] {v.message}")
+    if not report.facts and not report.violations:
+        print("no facts recognised")
+    return 0
+
+
 def cmd_init(a) -> int:
     dest = Path(a.dir) / RULES_NAME
     if dest.exists():
@@ -152,6 +167,10 @@ def main(argv: list[str] | None = None) -> None:
     r.add_argument("id")
     r.add_argument("decision", choices=["accept", "discard"])
     r.set_defaults(fn=cmd_resolve)
+
+    e = sub.add_parser("explain", help="show how sentences are parsed (debug your rules)")
+    e.add_argument("text", nargs="+", help="one or more memory lines")
+    e.set_defaults(fn=cmd_explain)
 
     i = sub.add_parser("init", help=f"write {RULES_NAME} and print the Claude Code hook config")
     i.add_argument("dir", nargs="?", default=".")

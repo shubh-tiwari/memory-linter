@@ -54,7 +54,8 @@ def autofix(rules: Rules, target: Path, report: Report) -> dict[str, list[int]]:
         pred = keep.predicate
         to_archive += [
             f for f in report.facts
-            if f.predicate == pred and not f.past and not (f.tokens <= keep.tokens or keep.tokens <= f.tokens)
+            if f.predicate == pred and f.subj == keep.subj and not f.past
+            and not (f.tokens <= keep.tokens or keep.tokens <= f.tokens)
         ]
     out: dict[str, list[int]] = {}
     for file in sorted({f.file for f in to_archive}):

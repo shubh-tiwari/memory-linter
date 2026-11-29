@@ -3,48 +3,89 @@
 #
 # Pattern macros:  {NAME}  a Capitalised Proper Name   -> captured as the value
 #                  {THING} free text up to punctuation -> captured as the value
-# Patterns are case-insensitive (the NAME macro itself stays case-sensitive).
+#                  {ROLE}  one of subjects.roles       -> captured as the person's role
+# Patterns are case-insensitive (NAME itself stays case-sensitive).
+#
+# Explicit syntax always parses, whatever the phrasing:
+#     - CurrentEmployer: acme labs
+#     - MedicalAllergy(Priya): sesame          <- fact about someone other than the user
+#     - [CurrentCity:: Pune]                   <- Dataview-style inline field
 
-# A fact is historical (excluded from checks) if its clause starts with one of these,
-# or the whole line is prefixed "Previously:" / "Formerly:" / "Archived:" or ~~struck~~.
-past_markers: [previously, formerly, used to, no longer, ex-, until]
+# Facts are about the user unless the clause starts with someone else:
+#   "Priya works at Google", "My sister is allergic to fish", or lines under a "## Priya" heading.
+subjects:
+  user_words: [user, i, me, we, they]
+  roles: [mom, mother, mum, dad, father, sister, brother, wife, husband, partner, girlfriend, boyfriend,
+          son, daughter, grandma, grandmother, grandpa, grandfather, aunt, uncle, cousin, niece, nephew,
+          best friend, friend, roommate, flatmate, boss, manager, colleague, coworker, cofounder, kid, baby]
+  # Capitalised words that start sentences but are never a subject.
+  not_names: [Has, Have, Had, Is, Was, Are, Were, Also, Now, Recently, Currently, Still, Just, Then, Today,
+              Yesterday, Got, Gets, Loves, Likes, Prefers, Hates, Enjoys, Works, Worked, Lives, Lived, Moved,
+              Joined, Started, Ate, Eats, Ordered, Cooked, Drinks, Drank, Never, Always, Note, Notes, Wants,
+              Needs, Uses, Building, The, A, An, This, That, These, Those, My, Our, Their, His, Her, Its, In,
+              On, At, For, From, After, Before, During, Since, Due, Because, If, When, While, Previously,
+              Formerly, Doesn, Does, Did, Can, Cannot, Should, Must, Will, Would, Avoid, Avoids, Allergic,
+              Severe, Mild, Strictly, Being, Tried, Each, Every, Some, Most, Both, Usually, Often, He, She, It]
 
-# Dropped before comparing values ("Severe peanut" == "peanut", "Stripe Inc" == "Stripe").
-stopwords: [a, an, the, severe, mild, minor, serious, very, some, my, his, her, their, user, users,
-            inc, ltd, llc, corp, co, for, of, at, on, in, with, and, lol, today, yesterday, last, week]
+past_markers: [previously, formerly, used to, no longer, ex-, until, back when, in the past]
+
+stopwords: [a, an, the, severe, mild, minor, serious, very, some, my, his, her, their, user, users, food,
+            has, have, had, is, was, inc, ltd, llc, corp, co, pvt, private, limited, for, of, at, on, in,
+            with, and, lol, today, yesterday, last, week, now, again, also, really]
+
+lexicons: [food]          # built-in name(s) or paths to your own YAML lexicons
+# lexicon:                # extend inline, e.g.
+#   categories: {red_meat: [nalli nihari]}
+#   allergies: {kiwi: [kiwi, "kiwi fruit"]}
 
 predicates:
   CurrentEmployer:
     maxCount: 1
     patterns:
-      - "\\b(?:works|working|employed) (?:at|for|by) {NAME}"
-      - "\\b(?:joined|new job at|started at|hired (?:at|by)) {NAME}"
+      - "\\b(?:works|working|employed|is employed) (?:at|for|by|@) {NAME}"
+      - "\\b(?:joined|new job at|started (?:working )?at|hired (?:at|by)|now works at|got an? (?:job|offer) (?:at|from)|accepted an offer (?:at|from)) {NAME}"
+      - "\\b(?:engineer|developer|designer|manager|director|founder|co-?founder|cto|ceo|vp|analyst|scientist|consultant|intern|lead|pm|sde|swe|researcher) (?:at|@) {NAME}"
+      - "\\bemployer(?: is|:)\\s*{NAME}"
     past_patterns:
-      - "\\b(?:worked|was working|used to work) (?:at|for) {NAME}"
-      - "\\bleft {NAME}"
+      - "\\b(?:worked|was working|used to work|was employed) (?:at|for|by) {NAME}"
+      - "\\b(?:left|quit|resigned from|was laid off from|got laid off from) {NAME}"
+    triggers: ["\\b(?:employer|new job|day job|job at|works at|working at|employed (?:at|by))\\b"]
 
   CurrentCity:
     maxCount: 1
     patterns:
-      - "\\b(?:lives|living|based|resides) in {NAME}"
-      - "\\b(?:moved|relocated|relocating|moving) to {NAME}"
+      - "\\b(?:lives|living|based|resides|residing|stays|staying|settled) (?:in|out of) {NAME}"
+      - "\\b(?:moved|relocated|relocating|moving|shifted) (?:back )?to {NAME}"
+      - "\\b(?:home city|current city) (?:is|:)\\s*{NAME}"
     past_patterns:
-      - "\\b(?:lived|grew up) in {NAME}"
+      - "\\b(?:lived|grew up|was living|was based|stayed) in {NAME}"
+      - "\\bmoved (?:away )?from {NAME}"
+    triggers: ["\\b(?:lives in|living in|relocat\\w+ to|home city|current city|based out of)\\b"]
 
   HomeAddress:
     maxCount: 1
     locked: true
-    patterns: ["\\bhome address(?: is|:)\\s*{THING}"]
+    patterns: ["\\b(?:home address|lives at)(?: is|:)?\\s*{THING}"]
+    triggers: ["\\bhome address\\b"]
 
   MedicalAllergy:
     locked: true            # removal / contradiction needs human approval
     patterns:
-      - "\\ballergic to {THING}"
-      - "\\b(?P<v>(?:[\\w-]+ ){0,2}[\\w-]+) allerg(?:y|ies)\\b"
+      - "\\b(?:allergic|intolerant|sensitive) to {THING}"
+      - "\\b(?P<v>(?:[\\w-]+ ){0,2}[\\w-]+) (?:allerg(?:y|ies)|intolerance)\\b"
+      - "\\b(?:can't|cannot|can not|must not) (?:eat|have|consume|drink) {THING}"
+      - "\\bis (?P<v>celiac|coeliac|lactose intolerant)\\b"
+      - "\\ballerg(?:y|ies)(?: to|:)\\s*{THING}"
+    triggers: ["\\b(?:allerg\\w*|intoleran\\w*|coeliac|celiac|anaphyla\\w*|epipen)\\b"]
 
   DietaryRestriction:
     locked: true
-    patterns: ["\\b(?:is|am|being|strictly) (?P<v>vegetarian|vegan|pescatarian|halal|kosher|jain)\\b"]
+    patterns:
+      - "\\b(?:is|am|are|being|strictly|went|turned|eats|keeps|follows a|stays) (?P<v>vegetarian|vegan|pescatarian|eggetarian|halal|kosher|jain|teetotal(?:er)?|sober|keto|gluten[- ]free|lactose[- ]free|dairy[- ]free)\\b"
+      - "\\b(?:doesn't|does not|don't|do not|never|won't|will not) (?:eat|drink|consume|touch) {THING}"
+      - "\\b(?:avoids|avoiding|abstains from|gave up|off) (?P<v>meat|pork|beef|alcohol|dairy|gluten|eggs?|sugar|caffeine|seafood|fish)\\b"
+      - "\\b(?:doesn't|does not|don't) (?P<v>drink)\\b(?=\\s*(?:alcohol\\b|[.,;(]|$))"
+    triggers: ["\\b(?:vegetarian|vegan|pescatarian|eggetarian|jain food|halal|kosher|teetotal\\w*)\\b"]
 
   CoreConstraint:
     locked: true
@@ -53,42 +94,37 @@ predicates:
 
   Consumed:
     patterns:
-      - "\\b(?:ate|eats|eating|ordered|cooked|had|snacked on) {THING}"
-      - "\\b(?:loves|likes|enjoys|craving) (?:eating )?{THING}"
-      - "\\bfavou?rite (?:food|snack|dish) is {THING}"
+      - "\\b(?:ate|eats|eating|ordered|orders|cooked|cooks|had|having|snacked on|tried|grabbed|devoured|drank|drinks|drinking|sipped) {THING}"
+      - "\\b(?:loves|likes|enjoys|craving|craves|adores) (?:eating |drinking )?{THING}"
+      - "\\bfavou?rite (?:food|snack|dish|drink|meal|dessert|cuisine) (?:is|:)\\s*{THING}"
 
   CloseFamily:
+    relation: true          # the value is a person
     patterns:
-      - "\\b(?:mom|mother|dad|father|sister|brother|wife|husband|partner|son|daughter|grandma|grandpa)(?:'s name)? is {NAME}"
-      - "\\b{NAME} is (?:the user's|my|their|his|her) (?:mom|mother|dad|father|sister|brother|wife|husband|partner|son|daughter)\\b"
+      - "\\b(?:my |user's |the user's |their |his |her )?(?P<r>{ROLE})(?:'s name)? (?:is|=|:) {NAME}"
+      - "\\b{NAME} is (?:the user's|my|their|his|her|our) (?P<r>{ROLE})\\b"
+      - "\\b(?:my|user's|the user's|their|our) (?P<r>{ROLE}),? {NAME}"
+      - "\\b{NAME} \\((?P<r>{ROLE})\\)"
 
   BlockedContact:
+    relation: true
     patterns:
       - "\\bblocked {NAME}"
-      - "\\bnever (?:contact|message|email|call|text) {NAME}"
+      - "\\b(?:never|don't|do not|must not) (?:contact|message|email|call|text|reply to|forward to) {NAME}"
       - "\\b{NAME} is blocked\\b"
+      - "\\bno contact with {NAME}"
 
 rules:
-  # Cardinality is declared on the predicate (maxCount). Locked predicates are protected from removal.
+  # Cardinality comes from maxCount, protection from locked. Both are evaluated per subject.
   - type: disjoint
     predicates: [CloseFamily, BlockedContact]
 
   - type: protected-conflict
     protected: MedicalAllergy
     against: [Consumed]
-    lexicon:                         # allergy class -> foods that trigger it
-      shellfish: [shrimp, prawn, prawns, crab, lobster, scallop]
-      nut: [almond, cashew, walnut, pistachio, hazelnut, pecan]
-      dairy: [milk, cheese, paneer, yogurt, curd, cream, ghee]
-      lactose: [milk, cheese, paneer, yogurt, curd, cream, ghee]
-      gluten: [wheat, bread, pasta, roti, naan, pizza, beer]
+    lexicon: allergies       # section of the loaded lexicon(s)
 
   - type: protected-conflict
     protected: DietaryRestriction
     against: [Consumed]
-    lexicon:
-      vegetarian: [chicken, mutton, lamb, beef, pork, bacon, ham, fish, prawn, shrimp, salmon, tuna, steak, sausage, pepperoni]
-      vegan: [chicken, mutton, lamb, beef, pork, bacon, ham, fish, prawn, shrimp, salmon, tuna, steak,
-              egg, eggs, milk, cheese, paneer, yogurt, ghee, honey, butter]
-      pescatarian: [chicken, mutton, lamb, beef, pork, bacon, ham, steak, sausage, pepperoni]
-      jain: [chicken, mutton, beef, pork, fish, egg, eggs, onion, garlic, potato]
+    lexicon: diets

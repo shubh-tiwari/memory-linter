@@ -44,7 +44,7 @@ def rule_names(report):
     ],
 )
 def test_extracts(rules, line, pred, value):
-    facts = {(f.predicate, f.value) for f in rules.extract_line(line)}
+    facts = {(f.predicate, f.value) for f in rules.extract_line(line)[0]}
     assert (pred, value) in facts
 
 
@@ -59,17 +59,17 @@ def test_extracts(rules, line, pred, value):
     ],
 )
 def test_past_facts_are_not_active(rules, line):
-    facts = rules.extract_line(line)
+    facts, _ = rules.extract_line(line)
     assert facts and all(f.past for f in facts if f.predicate in ("CurrentEmployer", "CurrentCity"))
 
 
 def test_prose_is_not_a_constraint(rules):
-    assert not rules.extract_line("the HTTP client never raises on 4xx")
+    assert rules.extract_line("the HTTP client never raises on 4xx") == ([], [])
 
 
 def test_frontmatter_and_code_ignored(rules):
     text = "---\nname: works at Stripe\n---\n```\nJoined Acme\n```\nWorks at Stripe\n"
-    assert [f.line for f in rules.extract(({"m.md": text}))] == [7]
+    assert [f.line for f in rules.extract({"m.md": text})[0]] == [7]
 
 
 # ------------------------------------------------------------------ validation
@@ -182,3 +182,128 @@ def test_server_rejects_then_human_accepts(rules, tmp_path):
     assert "- Previously: Works at Stripe (2025-01-01)" in text and "Joined Acme" in text
     assert not rules.lint(load_docs(f)).errors
     assert json.loads(q.path.read_text())[0]["kind"] == "forget"
+
+
+# ------------------------------------------------------------------ recall: nothing silently ignored
+
+
+def explain(rules, *lines):
+    return rules.lint({"m.md": "\n".join(f"- {l}" for l in lines)})
+
+
+def test_unparsed_trigger_is_flagged(rules):
+    r = explain(rules, "works at acme labs")  # lowercase company: no pattern matches
+    assert [(v.rule, v.facts[0].predicate) for v in r.warnings] == [("unparsed", "CurrentEmployer")]
+
+
+def test_mentions_in_technical_prose_are_not_flagged(rules):
+    r = explain(rules, "eval logic lives in the orchestrator", "It now lives in docs/plan.md",
+                "fields: allergies, seat_pref, meal", "no endpoint; lives in", "Allergies: none")
+    assert not r.violations
+
+
+def test_explicit_syntax_always_parses(rules):
+    r = explain(rules, "CurrentEmployer: acme labs", "[CurrentCity:: pune]", "MedicalAllergy(Priya): kiwi")
+    got = {(f.subject, f.predicate, f.value) for f in r.facts}
+    assert got == {("user", "CurrentEmployer", "acme labs"), ("user", "CurrentCity", "pune"),
+                   ("Priya", "MedicalAllergy", "kiwi")}
+
+
+@pytest.mark.parametrize("line,pred", [
+    ("Backend engineer at Razorpay", "CurrentEmployer"),
+    ("Got an offer from Zomato", "CurrentEmployer"),
+    ("Based out of Hyderabad", "CurrentCity"),
+    ("Is lactose intolerant", "MedicalAllergy"),
+    ("Can't eat gluten", "MedicalAllergy"),
+    ("Doesn't eat pork", "DietaryRestriction"),
+    ("Avoids dairy", "DietaryRestriction"),
+])
+def test_broader_phrasings(rules, line, pred):
+    assert pred in {f.predicate for f in rules.extract_line(line)[0]}
+
+
+# ------------------------------------------------------------------ subjects
+
+
+def test_facts_about_other_people_are_scoped(rules):
+    r = explain(rules, "Works at Stripe", "Priya works at Google", "Priya is allergic to sesame", "Loves hummus")
+    assert not r.errors  # Priya's job and allergy don't collide with the user's
+    assert {(f.subject, f.predicate) for f in r.facts} >= {("user", "CurrentEmployer"), ("Priya", "CurrentEmployer")}
+
+
+def test_conflicts_within_another_person(rules):
+    r = explain(rules, "Priya works at Google", "Priya joined Microsoft", "Priya is allergic to sesame", "Priya loves hummus")
+    assert sorted(v.rule for v in r.errors) == ["max-count", "protected-fact"]
+    assert all("of Priya" in v.message for v in r.errors)
+
+
+def test_role_alias_resolves_to_person(rules):
+    r = explain(rules, "Sister is Priya", "My sister is allergic to fish", "Priya had fish curry")
+    assert [v.rule for v in r.errors] == ["protected-fact"]
+
+
+def test_heading_scopes_subject(rules):
+    r = rules.lint({"m.md": "- Is vegetarian\n## Rahul (cofounder)\n- Is vegan\n- Loves paneer tikka\n## Me\n- Loves paneer tikka\n"})
+    assert [v.message for v in r.errors] == ["`Consumed` of Rahul contradicts locked `DietaryRestriction` (paneer tikka → dairy)"]
+
+
+def test_user_words_and_not_names(rules):
+    facts, _ = rules.extract_line("User's mom had chicken curry")
+    assert facts[0].subject == "mom"
+    facts, _ = rules.extract_line("Has a peanut allergy")
+    assert (facts[0].subject, facts[0].value) == ("user", "peanut")
+
+
+# ------------------------------------------------------------------ lexicon
+
+
+@pytest.mark.parametrize("restriction,food,hit", [
+    ("Is vegan", "Had peanut butter toast", False),
+    ("Is vegan", "Had an oat milk latte", False),
+    ("Is vegan", "Had a latte", True),
+    ("Is vegetarian", "Had a veggie burger", False),
+    ("Is vegetarian", "Had a cheeseburger", True),
+    ("Is halal", "Ordered pepperoni pizza", True),
+    ("Is jain", "Had aloo paratha with onion", True),
+    ("Is celiac", "Ate gluten-free bread", False),
+    ("Is celiac", "Ate garlic naan", True),
+    ("Allergic to eggs", "Ate eggless cake", False),
+    ("Allergic to eggs", "Ate a mayo sandwich", True),
+    ("Allergic to tree nuts", "Had coconut curry", False),
+    ("Allergic to tree nuts", "Had pesto pasta", True),
+    ("Has a nut allergy", "Had pad thai", True),
+    ("Allergic to shellfish", "Ordered garlic prawns", True),
+    ("Is allergic to kiwi", "Had a kiwi smoothie", True),        # not in lexicon: own words still count
+    ("Doesn't drink", "Had a beer", True),
+    ("Doesn't drink", "Had a ginger beer", False),
+])
+def test_food_lexicon(rules, restriction, food, hit):
+    assert bool(explain(rules, restriction, food).errors) is hit
+
+
+def test_lexicon_extendable_from_rules(tmp_path):
+    from memory_linter.core import DEFAULT_RULES
+    import yaml
+    raw = yaml.safe_load(DEFAULT_RULES.read_text())
+    raw["lexicon"] = {"categories": {"red_meat": ["nalli nihari"]}}
+    p = tmp_path / "memory-linter.yaml"
+    p.write_text(yaml.safe_dump(raw))
+    r = Rules.load(p)
+    assert explain(r, "Is vegetarian", "Had nalli nihari").errors
+
+
+def test_server_asks_for_explicit_predicate_then_saves(rules, tmp_path):
+    f = tmp_path / "MEMORY.md"
+    f.write_text("# Memory\n")
+
+    async def go():
+        async with Client(build_server(f, rules, notify_on_reject=False)) as c:
+            a = await c.call_tool("remember", {"statement": "works at acme labs"})
+            b = await c.call_tool("remember", {"statement": "acme labs", "predicate": "CurrentEmployer"})
+            d = await c.call_tool("remember", {"statement": "sesame", "predicate": "MedicalAllergy", "subject": "Priya"})
+            return a.content[0].text, b.content[0].text, d.content[0].text
+
+    a, b, d = anyio.run(go)
+    assert "NOT SAVED" in a and 'predicate="CurrentEmployer"' in a
+    assert b.startswith("✓ Saved (CurrentEmployer=acme labs)")
+    assert "MedicalAllergy=sesame [Priya]" in d
